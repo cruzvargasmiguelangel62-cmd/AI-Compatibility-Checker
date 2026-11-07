@@ -595,21 +595,26 @@ class AppLayoutMixin:
 
         def _layout_use_case_buttons(event=None):
             width = self.header_frame.winfo_width()
-            if width <= 1:
-                return
-            if getattr(self, "_uc_layout_width", None) == width:
+            if width <= 1 or getattr(self, "_uc_layout_width", None) == width:
                 return
             self._uc_layout_width = width
-            x, row_i, col_i = 0, 1, 0
-            for key, b in self.use_case_buttons.items():
+            for rf in getattr(self, "_uc_row_frames", []):
+                rf.destroy()
+            self._uc_row_frames = []
+            self.use_case_label.grid(row=0, column=0, sticky="w", pady=(0, 2))
+            current, x, row_i = None, 0, 1
+            for b in self.use_case_buttons.values():
                 bw = b.winfo_reqwidth() + 12
-                if x + bw > width - 48 and col_i > 0:
+                if current is None or (x + bw > width - 48 and x > 0):
+                    current = ctk.CTkFrame(self.use_case_frame, fg_color="transparent")
+                    current.grid(row=row_i, column=0, sticky="w")
+                    self._uc_row_frames.append(current)
                     row_i += 1
-                    x, col_i = 0, 0
-                b.grid(row=row_i, column=col_i, padx=(0, 4), pady=2, sticky="w")
+                    x = 0
+                b.pack_forget()
+                b.pack(in_=current, side="left", padx=(0, 4), pady=2)
+                b.tkraise()
                 x += bw
-                col_i += 1
-            self.use_case_label.grid(row=0, column=0, columnspan=99, padx=(0, 8), sticky="w")
 
         self.use_case_label.pack_forget()
         self.use_case_frame.grid_configure(sticky="ew")
@@ -623,8 +628,6 @@ class AppLayoutMixin:
         self.control_frame.grid_columnconfigure(0, weight=1)
         self.control_frame.grid_columnconfigure(1, weight=0)
 
-        self.search_var = tk.StringVar()
-        self.search_var.trace_add("write", self.on_search_change)
         self.search_entry = ctk.CTkEntry(
             self.control_frame,
             placeholder_text=UI_TEXT["search_placeholder"],
@@ -635,8 +638,8 @@ class AppLayoutMixin:
             border_color=self.border_color,
             text_color=self.text_primary,
             placeholder_text_color="#94A3B8",
-            textvariable=self.search_var,
         )
+        self.search_entry.bind("<KeyRelease>", self.on_search_change)
         self.search_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
 
         self.category_selector = ctk.CTkSegmentedButton(
