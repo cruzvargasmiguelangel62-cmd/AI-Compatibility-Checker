@@ -568,7 +568,7 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
             self._store_compatibility_results(rated_models, self.online_mode)
             self.call_in_ui_thread(self.update_scan_results)
         except Exception as err:
-            self.call_in_ui_thread(lambda: self.show_scan_error(err))
+            self.call_in_ui_thread(lambda e=err: self.show_scan_error(e))
 
     def on_ollama_status_click(self):
         if self.is_closing:

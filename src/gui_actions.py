@@ -1,4 +1,5 @@
 import platform
+import re
 import shutil
 import subprocess
 import webbrowser
@@ -184,6 +185,10 @@ class AppActionsMixin:
             subprocess.run(["ollama", "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         except Exception:
             self.show_ollama_install_modal()
+            return
+
+        if not re.fullmatch(r"[A-Za-z0-9][\w.\-:/]*", str(tag or "")):
+            messagebox.showerror("Error", f"Tag de Ollama inválido: {tag!r}")
             return
 
         try:

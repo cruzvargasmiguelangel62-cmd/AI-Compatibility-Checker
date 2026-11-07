@@ -43,3 +43,6 @@ venv.bak/
 data/hw_cache.json
 
 
+
+# Local config
+.env

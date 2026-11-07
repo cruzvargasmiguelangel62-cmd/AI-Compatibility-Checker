@@ -127,7 +127,7 @@ def _fetch_remote(url: str, timeout: Optional[int] = None) -> Optional[list[dict
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         import ssl
-        context = ssl._create_unverified_context()
+        context = ssl.create_default_context()
         with urllib.request.urlopen(req, timeout=request_timeout, context=context) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         if isinstance(data, list) and data:

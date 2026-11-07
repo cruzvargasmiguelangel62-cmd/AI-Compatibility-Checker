@@ -63,7 +63,7 @@ def update_models_catalog() -> dict:
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         import ssl
-        context = ssl._create_unverified_context()
+        context = ssl.create_default_context()
         with urllib.request.urlopen(req, timeout=8, context=context) as resp:
             models_data = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
