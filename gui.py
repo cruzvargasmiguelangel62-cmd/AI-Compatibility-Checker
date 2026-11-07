@@ -608,13 +608,13 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
         import os
 
         self.wizard_step = 1
-        self.wizard_use_case = "chat"
-        self.wizard_space = "medium"
+        self.wizard_use_cases = ["chat"]
+        self.wizard_disk_gb = None
 
         modal = ctk.CTkToplevel(self)
         modal.title(UI_TEXT.get("wizard_title", "Bienvenido"))
-        modal_width = min(440, max(380, self.winfo_screenwidth() - 420))
-        modal_height = min(420, max(360, self.winfo_screenheight() - 320))
+        modal_width = min(500, max(400, self.winfo_screenwidth() - 420))
+        modal_height = min(460, max(380, self.winfo_screenheight() - 280))
         modal.geometry(f"{modal_width}x{modal_height}")
         modal.minsize(380, 360)
         modal.resizable(True, True)
@@ -637,8 +637,6 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
         body_frame = ctk.CTkScrollableFrame(content, fg_color="transparent", border_width=0, corner_radius=0)
         body_frame.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 6))
         body_frame.grid_columnconfigure(0, weight=1)
-        body_frame.grid_rowconfigure(0, weight=1)
-        body_frame.grid_rowconfigure(2, weight=1)
 
         nav_frame = ctk.CTkFrame(content, fg_color="transparent")
         nav_frame.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 6))
@@ -657,39 +655,59 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
         def clear_body():
             for widget in body_frame.winfo_children():
                 widget.destroy()
+            body_frame.grid_columnconfigure(1, weight=0)
 
         def build_use_case_cards():
             clear_body()
             use_case_keys = [key for key in config.WIZARD_USE_CASE_KEYS if key in config.USE_CASES]
-            cards_shell = ctk.CTkFrame(body_frame, fg_color="transparent")
-            cards_shell.grid(row=1, column=0, sticky="nsew")
-            cards_shell.grid_columnconfigure(0, weight=1)
-            cards_shell.grid_rowconfigure(0, weight=1)
-            cards_shell.grid_rowconfigure(2, weight=1)
-            cards_frame = ctk.CTkFrame(cards_shell, fg_color="transparent")
-            cards_frame.grid(row=1, column=0, sticky="ew")
-            cards_frame.grid_columnconfigure(0, weight=1)
-            columns = 1
+            ctk.CTkLabel(
+                body_frame,
+                text=UI_TEXT.get("wizard_step1_subtitle", "Elige una o varias opciones."),
+                font=self._font("sidebar_text_small"),
+                text_color=self.text_muted,
+                anchor="w",
+                justify="left",
+                wraplength=modal_width - 70,
+            ).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+            body_frame.grid_columnconfigure(1, weight=1)
+            uc_buttons = {}
+
+            def refresh_selection():
+                for k, b in uc_buttons.items():
+                    on = k in self.wizard_use_cases
+                    b.configure(
+                        fg_color=UI_COLORS["hover"] if on else "#1A2332",
+                        border_color=UI_COLORS["hover"] if on else "#334155",
+                    )
+                count = len(self.wizard_use_cases)
+                selected_lbl.configure(text=f"{count} seleccionado(s)" if count else "Elige al menos una opción")
+                btn_next.configure(state="normal" if count else "disabled")
+
+            def toggle(k):
+                if k in self.wizard_use_cases:
+                    self.wizard_use_cases.remove(k)
+                else:
+                    self.wizard_use_cases.append(k)
+                refresh_selection()
+
             for index, key in enumerate(use_case_keys):
                 meta = config.USE_CASES.get(key, {})
                 icon = meta.get("icon", "")
                 label = meta.get(f"label_{self.active_language}", meta.get("label_es", key))
-                is_selected = key == self.wizard_use_case
                 btn = ctk.CTkButton(
-                    cards_frame,
+                    body_frame,
                     text=f"{icon}  {label}",
                     font=self._font("sidebar_text_small", weight="bold"),
-                    fg_color=UI_COLORS["hover"] if is_selected else "#1A2332",
                     hover_color="#2563EB",
-                    border_color=UI_COLORS["hover"] if is_selected else "#334155",
                     border_width=2,
                     text_color=UI_COLORS["white"],
-                    height=36,
-                    corner_radius=14,
-                    command=lambda k=key: select_uc(k),
+                    height=34,
+                    corner_radius=12,
+                    command=lambda k=key: toggle(k),
                 )
-                btn.grid(row=index, column=0, sticky="ew", pady=3)
-            selected_lbl.configure(text="")
+                btn.grid(row=1 + index // 2, column=index % 2, sticky="ew", padx=3, pady=3)
+                uc_buttons[key] = btn
+            refresh_selection()
 
         def show_step(step):
             clear_body()
@@ -705,70 +723,82 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
                 title_lbl.configure(text=UI_TEXT.get("wizard_step2_title", "¿Cuanto espacio puedes dedicar?"), wraplength=modal_width - 28)
                 btn_back.configure(state="normal", command=lambda: show_step(1))
                 btn_next.configure(text=UI_TEXT.get("wizard_next", "Siguiente"), state="normal", command=lambda: show_step(3))
-                space_shell = ctk.CTkFrame(body_frame, fg_color="transparent")
-                space_shell.grid(row=1, column=0, sticky="nsew")
-                space_shell.grid_columnconfigure(0, weight=1)
-                space_shell.grid_rowconfigure(0, weight=1)
-                space_shell.grid_rowconfigure(2, weight=1)
-                space_cards_frame = ctk.CTkFrame(space_shell, fg_color="transparent")
-                space_cards_frame.grid(row=1, column=0, sticky="ew")
-                space_cards_frame.grid_columnconfigure(0, weight=1)
-                spaces = [
-                    (
-                        "small",
-                        "📦",
-                        UI_TEXT.get("wizard_space_small", "Poco (< 10 GB)"),
-                        UI_TEXT.get("wizard_space_small_desc", "Ideal para modelos de 1-3B"),
-                    ),
-                    (
-                        "medium",
-                        "📂",
-                        UI_TEXT.get("wizard_space_medium", "Medio (10-30 GB)"),
-                        UI_TEXT.get("wizard_space_medium_desc", "Perfecto para modelos de 7-14B"),
-                    ),
-                    (
-                        "large",
-                        "🗄️",
-                        UI_TEXT.get("wizard_space_large", "Mucho (> 30 GB)"),
-                        UI_TEXT.get("wizard_space_large_desc", "Modelos grandes de 32B+"),
-                    ),
-                ]
-                for row, (key, icon, label, desc) in enumerate(spaces):
-                    option_frame = ctk.CTkFrame(space_cards_frame, fg_color="transparent")
-                    option_frame.grid(row=row, column=0, sticky="ew", pady=(0, 4))
-                    option_frame.grid_columnconfigure(0, weight=1)
-                    is_selected = key == self.wizard_space
-                    btn = ctk.CTkButton(
-                        option_frame,
-                        text=f"{icon}  {label}",
-                        font=self._font("sidebar_text_small", weight="bold"),
-                        fg_color=UI_COLORS["hover"] if is_selected else "#1A2332",
-                        hover_color="#2563EB",
-                        border_color=UI_COLORS["hover"] if is_selected else "#334155",
-                        border_width=2,
-                        text_color=UI_COLORS["white"],
-                        height=36,
-                        corner_radius=14,
-                        command=lambda k=key: select_sp(k),
-                    )
-                    btn.grid(row=0, column=0, sticky="ew")
-                    desc_lbl = ctk.CTkLabel(option_frame, text=desc, font=self._font("sidebar_text_small"), text_color=self.text_muted)
-                    desc_lbl.grid(row=1, column=0, sticky="w", padx=16, pady=(1, 0))
+                hw = (self.specs or {}).get("hardware", self.specs or {})
+                free_gb = float(hw.get("free_disk") or 0)
+                if not free_gb:
+                    try:
+                        import shutil
+                        free_gb = round(shutil.disk_usage(config.CURRENT_DIR).free / (1024.0 ** 3), 1)
+                    except Exception:
+                        free_gb = 0.0
+                max_gb = int(max(10, min(free_gb if free_gb else 100, 500)))
+                if getattr(self, "wizard_disk_gb", None) is None:
+                    self.wizard_disk_gb = max(4, min(int(free_gb * 0.4) if free_gb else 20, 40, max_gb))
+                self.wizard_disk_gb = min(self.wizard_disk_gb, max_gb)
+
+                if free_gb:
+                    free_text = f"💽 Tienes {free_gb:.0f} GB libres en tu disco"
+                else:
+                    free_text = "💽 No pude medir tu espacio libre; elige un valor aproximado"
+                ctk.CTkLabel(body_frame, text=free_text, font=self._font("sidebar_text_small", weight="bold"), text_color=self.text_primary, anchor="w").grid(row=0, column=0, sticky="ew", pady=(0, 2))
+                ctk.CTkLabel(
+                    body_frame,
+                    text="¿Cuánto quieres dedicar a modelos de IA? Cada modelo ocupa varios GB y puedes instalar más de uno.",
+                    font=self._font("sidebar_text_small"), text_color=self.text_muted, anchor="w", justify="left",
+                    wraplength=modal_width - 70,
+                ).grid(row=1, column=0, sticky="ew", pady=(0, 10))
+
+                value_lbl = ctk.CTkLabel(body_frame, text="", font=self._font("model_name", weight="bold"), text_color=UI_COLORS["hover"])
+                value_lbl.grid(row=2, column=0, pady=(0, 4))
+                hint_lbl = ctk.CTkLabel(body_frame, text="", font=self._font("sidebar_text_small"), text_color=self.text_muted, wraplength=modal_width - 70, justify="center")
+                hint_lbl.grid(row=4, column=0, pady=(6, 0))
+
+                def model_hint(gb):
+                    if gb < 6:
+                        return "Cabrán modelos pequeños (1-3B): rápidos y ligeros."
+                    if gb < 12:
+                        return "Cabrán modelos de hasta ~7-8B, buenos para el día a día."
+                    if gb < 24:
+                        return "Cabrán modelos de hasta ~14B, más capaces."
+                    return "Cabrán modelos grandes (32B o más) y varios a la vez."
+
+                def on_slide(val):
+                    self.wizard_disk_gb = int(round(float(val)))
+                    value_lbl.configure(text=f"Usar hasta {self.wizard_disk_gb} GB")
+                    hint_lbl.configure(text=model_hint(self.wizard_disk_gb))
+
+                slider = ctk.CTkSlider(
+                    body_frame, from_=2, to=max_gb, number_of_steps=max(1, max_gb - 2),
+                    progress_color=UI_COLORS["hover"], button_color=UI_COLORS["hover"], command=on_slide,
+                )
+                slider.set(self.wizard_disk_gb)
+                slider.grid(row=3, column=0, sticky="ew", padx=6)
+                on_slide(self.wizard_disk_gb)
                 selected_lbl.configure(text="")
 
             elif step == 3:
                 title_lbl.configure(text=UI_TEXT.get("wizard_step3_title", "Estos son tus modelos recomendados"), wraplength=modal_width - 28)
                 btn_back.configure(state="normal", command=lambda: show_step(2))
                 btn_next.configure(text=UI_TEXT.get("wizard_finish", "Listo!"), state="normal", command=lambda: finish_wizard())
-                uc_label = config.USE_CASES.get(self.wizard_use_case, {}).get(f"label_{self.active_language}", self.wizard_use_case)
+                uc_label = ", ".join(
+                    config.USE_CASES.get(k, {}).get(f"label_{self.active_language}", k)
+                    for k in self.wizard_use_cases
+                )
                 selected_lbl.configure(text=f"Uso: {uc_label}")
-                space_map = {"small": 4.0, "medium": 16.0, "large": 40.0}
-                max_vram = space_map.get(self.wizard_space, 16.0)
-                suggestions = [m for m in self.rated_models if m.get("status") in ("RUNS_GREAT", "RUNS_WELL") and m.get("vram_q4", 0) <= max_vram]
-                if self.wizard_use_case != "all":
-                    suggestions = [m for m in suggestions if self.wizard_use_case in m.get("use_cases", [])]
-                if not suggestions:
-                    suggestions = [m for m in self.rated_models if m.get("status") in ("RUNS_GREAT", "RUNS_WELL")]
+                max_vram = float(self.wizard_disk_gb or 16)
+                def pick(tiers, relaxed=False):
+                    found = [m for m in self.rated_models if m.get("status") in tiers and m.get("vram_q4", 0) <= max_vram]
+                    if self.wizard_use_cases and not relaxed:
+                        found = [m for m in found if any(k in m.get("use_cases", []) for k in self.wizard_use_cases)]
+                    return found
+
+                suggestions = []
+                for tiers in (("RUNS_GREAT", "RUNS_WELL"), ("DECENT_SLOW", "TIGHT_FIT")):
+                    suggestions = pick(tiers) or pick(tiers, relaxed=True)
+                    if suggestions:
+                        break
+                if suggestions and suggestions[0].get("status") in ("DECENT_SLOW", "TIGHT_FIT"):
+                    ctk.CTkLabel(body_frame, text="Tu equipo es modesto: estos son los que mejor te funcionarán (pueden ir lentos).", font=self._font("sidebar_text_small"), text_color=self.text_muted, wraplength=modal_width - 70, justify="left", anchor="w").pack(fill="x", pady=(0, 4))
                 suggestions = suggestions[:5]
                 for m in suggestions:
                     row = ctk.CTkFrame(body_frame, fg_color=UI_COLORS["card"], corner_radius=8, border_color=self.border_color, border_width=1)
@@ -779,16 +809,10 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
                     speed_info = estimate_tokens_per_sec(m["vram_q4"], self.specs) if self.specs else {"tps": 0, "backend": "?"}
                     speed_text = f"~{speed_info['tps']} tok/s"
                     ctk.CTkLabel(row, text=speed_text, font=self._font("sidebar_text_small"), text_color=self.text_muted).pack(side="right", padx=(0, 8), pady=6)
-                if not suggestions:
+                if not suggestions and self.specs is None:
+                    ctk.CTkLabel(body_frame, text="⏳ Analizando tu equipo para recomendarte los mejores modelos...", font=self._font("model_desc"), text_color=self.text_muted, wraplength=400).grid(row=0, column=0, sticky="ew", pady=20)
+                elif not suggestions:
                     ctk.CTkLabel(body_frame, text=UI_TEXT.get("wizard_no_suggestions", "Analiza tu equipo primero para ver recomendaciones personalizadas."), font=self._font("model_desc"), text_color=self.text_muted, wraplength=400).grid(row=0, column=0, sticky="ew", pady=20)
-
-        def select_uc(key):
-            self.wizard_use_case = key
-            show_step(1)
-
-        def select_sp(key):
-            self.wizard_space = key
-            show_step(2)
 
         def finish_wizard():
             flag_path = os.path.join(config.CURRENT_DIR, "data", ".first_run_done")
@@ -797,14 +821,33 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
                     f.write("done")
             except Exception:
                 pass
-            self.active_use_case = self.wizard_use_case
-            if hasattr(self, "use_case_buttons") and self.wizard_use_case in self.use_case_buttons:
+            chosen = self.wizard_use_cases[0] if len(self.wizard_use_cases) == 1 else "all"
+            self.active_use_case = chosen
+            if hasattr(self, "use_case_buttons") and chosen in self.use_case_buttons:
                 for k, btn in self.use_case_buttons.items():
-                    btn.configure(fg_color=UI_COLORS["hover"] if k == self.wizard_use_case else UI_COLORS["button_secondary"])
+                    btn.configure(fg_color=UI_COLORS["hover"] if k == chosen else UI_COLORS["button_secondary"])
             self.apply_filter()
             modal.destroy()
 
         from src.models import estimate_tokens_per_sec
+
+        def refresh_when_scanned():
+            if self.is_closing or not modal.winfo_exists():
+                return
+            if self.wizard_step in (2, 3):
+                show_step(self.wizard_step)
+
+        if self.specs is None:
+            def quiet_scan():
+                try:
+                    self.specs = get_snapshot()
+                    rated, self.online_mode = self.evaluate_compatibility_with_local()
+                    self._store_compatibility_results(rated, self.online_mode)
+                    self.call_in_ui_thread(refresh_when_scanned)
+                except Exception:
+                    pass
+            threading.Thread(target=quiet_scan, daemon=True).start()
+
         show_step(1)
 
     def _on_catalog_update_done(self, res):

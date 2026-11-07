@@ -273,7 +273,7 @@ UI_BASE = {
         "spec_label": _get_int("UI_FONT_SIZE_SPEC_LABEL", 10),
         "spec_value": _get_int("UI_FONT_SIZE_SPEC_VALUE", 13),
         "spec_sub": _get_int("UI_FONT_SIZE_SPEC_SUB", 10),
-        "main_title": _get_int("UI_FONT_SIZE_MAIN_TITLE", 28),
+        "main_title": _get_int("UI_FONT_SIZE_MAIN_TITLE", 24),
         "main_desc": _get_int("UI_FONT_SIZE_MAIN_DESC", 14),
         "input": _get_int("UI_FONT_SIZE_INPUT", 13),
         "segment": _get_int("UI_FONT_SIZE_SEGMENT", 12),

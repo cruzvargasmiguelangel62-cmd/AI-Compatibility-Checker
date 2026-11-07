@@ -584,14 +584,39 @@ class AppLayoutMixin:
                 text=f"{icon} {label}",
                 font=self._font("action"),
                 height=28,
-                corner_radius=8,
+                width=96,
+                corner_radius=14,
                 fg_color=UI_COLORS["button_secondary"] if key != "all" else UI_COLORS["hover"],
                 hover_color=UI_COLORS["hover"],
                 text_color=UI_COLORS["white"],
                 command=lambda k=key: self.on_use_case_change(k),
             )
-            btn.pack(side="left", padx=(0, 4))
             self.use_case_buttons[key] = btn
+
+        def _layout_use_case_buttons(event=None):
+            width = self.header_frame.winfo_width()
+            if width <= 1:
+                return
+            if getattr(self, "_uc_layout_width", None) == width:
+                return
+            self._uc_layout_width = width
+            x, row_i, col_i = 0, 1, 0
+            for key, b in self.use_case_buttons.items():
+                bw = b.winfo_reqwidth() + 12
+                if x + bw > width - 48 and col_i > 0:
+                    row_i += 1
+                    x, col_i = 0, 0
+                b.grid(row=row_i, column=col_i, padx=(0, 4), pady=2, sticky="w")
+                x += bw
+                col_i += 1
+            self.use_case_label.grid(row=0, column=0, columnspan=99, padx=(0, 8), sticky="w")
+
+        self.use_case_label.pack_forget()
+        self.use_case_frame.grid_configure(sticky="ew")
+        for b in self.use_case_buttons.values():
+            b.pack_forget()
+        self.header_frame.bind("<Configure>", _layout_use_case_buttons, add="+")
+        self.after(50, _layout_use_case_buttons)
 
         self.control_frame = ctk.CTkFrame(self.main_container, fg_color="transparent")
         self.control_frame.grid(row=2, column=0, sticky="ew", pady=(self.ui_tokens["section_gap"], self.ui_tokens["section_gap"]))
@@ -609,7 +634,7 @@ class AppLayoutMixin:
             fg_color=self.card_color,
             border_color=self.border_color,
             text_color=self.text_primary,
-            placeholder_text_color=UI_COLORS["text_subtle"],
+            placeholder_text_color="#94A3B8",
             textvariable=self.search_var,
         )
         self.search_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
@@ -1147,92 +1172,48 @@ class AppLayoutMixin:
 
         exp_frame = ctk.CTkFrame(row, fg_color="transparent")
         exp_frame.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12, pady=(0, 10))
-        exp_frame.grid_columnconfigure(0, weight=1, minsize=0)
-        exp_frame.grid_columnconfigure(1, weight=0, minsize=UI_LAYOUT["support_min_width"])
+        exp_frame.grid_columnconfigure(0, weight=1)
 
-        detail_frame = ctk.CTkFrame(exp_frame, fg_color="transparent")
-        detail_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        # Compatibility verdict (what this PC can do with the model)
+        m_details = self._create_wrapped_message(exp_frame, model["details"], self._font("model_details"), self.text_primary, self.card_color)
+        m_details.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        self._bind_message_width(exp_frame, m_details, self._font("model_details"), horizontal_padding=24, minimum=180)
 
-        support_frame = ctk.CTkFrame(exp_frame, fg_color="transparent")
-        support_frame.grid(row=0, column=1, sticky="ne")
-        support_frame.grid_columnconfigure(0, weight=1)
+        # Requirement chips + actions on one flowing row
+        footer = ctk.CTkFrame(exp_frame, fg_color="transparent")
+        footer.grid(row=1, column=0, sticky="ew")
+        footer.grid_columnconfigure(0, weight=1)
 
-        disk_space_text = UI_TEXT["disk_label"]
-        req_text = f"{UI_TEXT['requirements_base_label']}: {model['vram_q4']} GB VRAM"
+        chips = ctk.CTkFrame(footer, fg_color="transparent")
+        chips.grid(row=0, column=0, sticky="w")
+        chip_items = [("VRAM", f"{model['vram_q4']} GB")]
         if model["category"] == config.MODEL_TEXT["llm_category"]:
-            req_text += f" | {model['ram_q4']} GB {UI_TEXT['requirements_ram_cpu_label']}"
-        req_text += f" | {model['vram_q4']:.1f} GB {disk_space_text}"
+            chip_items.append(("RAM", f"{model['ram_q4']} GB"))
+        chip_items.append((UI_TEXT["disk_label"], f"{model['vram_q4']:.1f} GB"))
+        for chip_name, chip_value in chip_items:
+            chip = ctk.CTkLabel(
+                chips,
+                text=f"{chip_name}  {chip_value}",
+                font=self._font("model_req", weight="bold"),
+                text_color=UI_COLORS["requirements_text"],
+                fg_color="#1E293B",
+                corner_radius=6,
+                height=24,
+            )
+            chip.pack(side="left", padx=(0, 6))
+            chip.bind("<Enter>", on_enter)
+            chip.bind("<Leave>", on_leave)
 
-        m_details = self._create_wrapped_message(detail_frame, model["details"], self._font("model_details"), self.text_primary, self.card_color)
-        m_details.pack(fill="x", anchor="w")
-
-        m_req = ctk.CTkLabel(
-            support_frame,
-            text=req_text,
-            font=self._font("model_req", weight="bold"),
-            text_color=UI_COLORS["requirements_text"],
-            justify="right",
-            anchor="e",
-        )
-        m_req.pack(fill="x", anchor="e", pady=(0, 6))
-        m_req.bind("<Enter>", on_enter)
-        m_req.bind("<Leave>", on_leave)
+        support_frame = ctk.CTkFrame(footer, fg_color="transparent")
+        support_frame.grid(row=0, column=1, sticky="e")
 
         has_tip = model.get("os_tip")
         if has_tip:
-            m_tip = ctk.CTkLabel(
-                exp_frame,
-                text=model["os_tip"],
-                font=self._font("model_tip", slant="italic"),
-                text_color=UI_COLORS["tip_text"],
-                justify="left",
-                anchor="w",
-            )
-            m_tip.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-            m_tip.bind("<Enter>", on_enter)
-            m_tip.bind("<Leave>", on_leave)
+            m_tip = self._create_wrapped_message(exp_frame, model["os_tip"], self._font("model_tip", slant="italic"), UI_COLORS["tip_text"], self.card_color)
+            m_tip.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+            self._bind_message_width(exp_frame, m_tip, self._font("model_tip", slant="italic"), horizontal_padding=24, minimum=180)
 
-        def _sync_exp_wraplength(event):
-            if getattr(self, "is_closing", False):
-                return
-            if event.widget is not exp_frame:
-                return
-            total_width = max(10, event.width)
-            if getattr(exp_frame, "_last_width", None) == total_width:
-                return
-            exp_frame._last_width = total_width
-            
-            stacked_support = total_width < UI_LAYOUT["model_support_stack_breakpoint"]
-            if stacked_support:
-                exp_frame.grid_columnconfigure(1, weight=0, minsize=0)
-                detail_frame.grid(row=0, column=0, sticky="ew", padx=(0, 0))
-                support_frame.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-                support_width = max(10, total_width - 36)
-                detail_width = max(10, total_width - 36)
-            else:
-                exp_frame.grid_columnconfigure(1, weight=0, minsize=UI_LAYOUT["support_min_width"])
-                detail_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-                support_frame.grid(row=0, column=1, sticky="ne", pady=(0, 0))
-                support_width = max(
-                    UI_LAYOUT["support_min_width"],
-                    min(UI_LAYOUT["support_max_width"], int(total_width * UI_LAYOUT["support_width_ratio"])),
-                )
-                detail_width = max(UI_LAYOUT["detail_min_width"], total_width - support_width - 44)
-            
-            # Wrap details text precisely using the layout calculated detail_width
-            details_wrapped = self._wrap_text_to_pixels(model["details"], self._font("model_details"), detail_width)
-            m_details.configure(text=details_wrapped, wraplength=detail_width)
-            
-            m_req.configure(wraplength=support_width, justify="left" if stacked_support else "right", anchor="w" if stacked_support else "e")
-            
-            if has_tip:
-                m_tip_width = max(10, total_width - 36)
-                tip_wrapped = self._wrap_text_to_pixels(model["os_tip"], self._font("model_tip", slant="italic"), m_tip_width)
-                m_tip.configure(text=tip_wrapped, wraplength=m_tip_width)
-
-        exp_frame.bind("<Configure>", _sync_exp_wraplength, add="+")
-
-        self._render_model_actions(support_frame, model, exp_frame)
+        self._render_model_actions(support_frame, model, None)
         self._bind_mousewheel_recursive(row, self.scroll_frame)
         return row
 

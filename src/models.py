@@ -433,7 +433,7 @@ def evaluate_compatibility(
         disk_needed = vram_needed
         has_disk_space = free_disk >= disk_needed
         if not has_disk_space:
-            details += " (" + config.MODEL_TEXT["disk_warning"].format(
+            details += " (" + config.UI_TEXT["disk_warning"].format(
                 disk_needed=disk_needed, free_disk=free_disk
             ) + ")"
 
