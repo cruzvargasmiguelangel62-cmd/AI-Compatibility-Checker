@@ -343,10 +343,12 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
         self.load_cached_snapshot()
         self.refresh_installed_ollama_models()
         self._schedule_ollama_poll()
-        self._auto_update_catalog_background()
+        self.after(8000, self._auto_update_catalog_background)
         self._check_first_run()
 
     def _auto_update_catalog_background(self):
+        if self.is_closing:
+            return
         old_ids = {m.get("id") for m in self.rated_models}
 
         def worker():
@@ -841,10 +843,23 @@ class App(AppLayoutMixin, AppActionsMixin, AppTextMixin, ctk.CTk):
     def _apply_background_snapshot(self, snapshot):
         if self.is_closing or not self.winfo_exists():
             return
+        if self.specs is not None and self._same_machine_specs(self.specs, snapshot):
+            return  # nothing changed: avoid a costly full re-render
         self.specs = snapshot
         rated_models, self.online_mode = self.evaluate_compatibility_with_local()
         self._store_compatibility_results(rated_models, self.online_mode)
         self.update_scan_results()
+
+    @staticmethod
+    def _same_machine_specs(old, new):
+        def strip(s):
+            hw = dict(s.get("hardware", s))
+            hw.pop("free_disk", None)
+            return hw, s.get("software", {})
+        try:
+            return strip(old) == strip(new)
+        except Exception:
+            return False
 
     def on_close(self):
         if self.is_closing:

@@ -43,9 +43,13 @@ def auto_update_catalog_if_stale() -> dict:
     hours_since = (time.time() - last_update) / 3600.0
     if hours_since < config.CATALOG_AUTO_UPDATE_HOURS:
         return {"success": True, "added": 0, "total": 0, "skipped": True}
+    last_attempt = meta.get("last_attempt", 0)
+    if (time.time() - last_attempt) / 3600.0 < 1:
+        return {"success": True, "added": 0, "total": 0, "skipped": True}
+    _write_catalog_meta({**meta, "last_attempt": time.time()})
     result = update_models_catalog()
     if result.get("success"):
-        _write_catalog_meta({"last_update": time.time()})
+        _write_catalog_meta({"last_update": time.time(), "last_attempt": time.time()})
     return result
 
 

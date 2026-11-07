@@ -54,6 +54,7 @@ def _run_command(command: list[str]) -> str:
             text=True,
             timeout=config.COMMAND_TIMEOUT_SECONDS,
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if result.returncode != 0:
             log.debug("Command %s exited with code %d", command, result.returncode)
