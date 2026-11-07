@@ -1,3 +1,4 @@
+import re
 import tkinter as tk
 
 import customtkinter as ctk
@@ -194,6 +195,20 @@ class AppLayoutMixin:
             text_color=self.text_muted,
         )
         self.side_subtitle.pack(padx=sidebar_edge_padding, pady=(0, self.ui_tokens["section_gap"]), anchor="w")
+
+        self.capacity_label = ctk.CTkLabel(
+            self.sidebar,
+            text="",
+            font=self._font("sidebar_text_small", weight="bold"),
+            text_color=UI_COLORS["recommend_title"],
+            fg_color="#1E293B",
+            corner_radius=8,
+            justify="left",
+            anchor="w",
+            wraplength=240,
+        )
+        self.capacity_label.pack(fill="x", padx=sidebar_inner_padding + 4, pady=(0, 8), ipady=4)
+        self.capacity_label.pack_forget()
 
         # Hardware cards frame in 2-column grid layout
         self.cards_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
@@ -511,6 +526,7 @@ class AppLayoutMixin:
             text_color=UI_COLORS["text_subtle"],
             justify="left",
             anchor="w",
+            wraplength=120,
         )
         sub_label.grid(row=2, column=0, sticky="w", padx=card_padding, pady=(0, 8))
 
@@ -749,6 +765,7 @@ class AppLayoutMixin:
         self._render_recommendations()
         self._update_hardware_cards(hw_specs)
         self._update_software_cards(sw_specs)
+        self._update_capacity_label()
         self.render_models_list()
 
     def _render_recommendations(self):
@@ -814,12 +831,52 @@ class AppLayoutMixin:
             )
             r_badge.pack(anchor="w", padx=10, pady=(2, 6))
 
+    @staticmethod
+    def _short_os(name):
+        base = re.split(r"\s*\(", name or "")[0].strip()
+        base = base.replace(" Single Language", "")
+        detail = re.search(r"\((.*)\)", name or "")
+        return base or name, (detail.group(1) if detail else "")
+
+    @staticmethod
+    def _short_cpu(name):
+        n = re.sub(r"\((R|TM|tm|r)\)", "", name or "")
+        n = re.sub(r"\s+with\s+.*$", "", n, flags=re.I)
+        n = re.sub(r"\s+(CPU|Processor)(\s|$).*$", "", n, flags=re.I)
+        n = re.sub(r"\s+@.*$", "", n)
+        return re.sub(r"\s{2,}", " ", n).strip() or name
+
+    @staticmethod
+    def _short_gpu(name):
+        n = re.sub(r"\((R|TM|tm|r)\)", "", name or "")
+        n = re.sub(r"\s+Graphics$", "", n)
+        return re.sub(r"\s{2,}", " ", n).strip() or name
+
+    def _update_capacity_label(self):
+        usable = [m for m in self.rated_models if m.get("status") not in (None, "TOO_HEAVY")]
+        if not usable:
+            self.capacity_label.pack_forget()
+            return
+        biggest = max(m.get("vram_q4", 0) for m in usable)
+        best = [m for m in usable if m.get("status") in ("RUNS_GREAT", "RUNS_WELL")]
+        if best:
+            text = f"✅ Tu equipo corre bien modelos de hasta ~{max(m.get('vram_q4', 0) for m in best):.0f} GB"
+        else:
+            text = f"🐢 Equipo modesto: modelos pequeños, hasta ~{biggest:.0f} GB (lentos)"
+        self.capacity_label.configure(text=text)
+        if not self.capacity_label.winfo_manager():
+            self.capacity_label.pack(fill="x", padx=UI_LAYOUT["sidebar_inner_padding"] + 4, pady=(0, 8), ipady=4, before=self.cards_frame)
+
     def _update_hardware_cards(self, hw_specs):
         os_pretty = hw_specs.get("os_pretty", f"{hw_specs.get('os')} {hw_specs.get('os_release')}")
-        self.os_card.val_label.configure(text=os_pretty)
-        self.os_card.sub_label.configure(text=f"{UI_TEXT['cpu_architecture_label']}: {hw_specs.get('arch')}")
+        os_short, os_detail = self._short_os(os_pretty)
+        self.os_card.val_label.configure(text=os_short)
+        os_sub = f"{UI_TEXT['cpu_architecture_label']}: {hw_specs.get('arch')}"
+        if os_detail:
+            os_sub = f"{os_detail.replace('versión', 'v.').replace('compilación', 'build')} | {os_sub}"
+        self.os_card.sub_label.configure(text=os_sub)
 
-        cpu_display = hw_specs.get("cpu_name")
+        cpu_display = self._short_cpu(hw_specs.get("cpu_name"))
         self.cpu_card.val_label.configure(text=cpu_display)
         avx2_label = UI_TEXT["avx2_yes"] if hw_specs.get("has_avx2") else UI_TEXT["avx2_no"]
         self.cpu_card.sub_label.configure(
@@ -853,7 +910,7 @@ class AppLayoutMixin:
                 vram_info += f" | {UI_TEXT['memory_reported_label']}: {primary_gpu.get('vram')} GB"
         else:
             vram_info = f"{primary_gpu.get('vram')} GB {UI_TEXT['vram_dedicated_label']}"
-        self.gpu_card.val_label.configure(text=gpu_name)
+        self.gpu_card.val_label.configure(text=self._short_gpu(gpu_name))
         self.gpu_card.sub_label.configure(text=vram_info)
 
     def _update_software_cards(self, sw_specs):

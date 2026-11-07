@@ -16,6 +16,44 @@ from src import config
 __all__ = ["update_models_catalog", "auto_update_catalog_if_stale"]
 
 
+_JUNK_NAME = re.compile(
+    r"uncensored|heretic|abliterat|imatrix|nsfw|merge|roleplay|deckard|"
+    r"asr|tts|speech|audio|music|parakeet|whisper|voice|embed",
+    re.I,
+)
+
+
+_TRUSTED_AUTHORS = {
+    "unsloth", "bartowski", "lmstudio-community", "ggml-org", "qwen", "google", "meta-llama",
+    "mistralai", "microsoft", "ibm-granite", "nvidia", "openai", "deepseek-ai", "zai-org",
+    "thudm", "huggingfacetb", "allenai", "liquidai", "coherelabs", "tiiuae",
+}
+
+
+def _dedupe_key(name: str) -> str:
+    """Normalise a model name so 'Qwen3.8 27b It GGUF' == 'Qwen3.8 27B'."""
+    key = re.sub(r"[^a-z0-9]+", " ", name.lower())
+    key = re.sub(r"\b(it|instruct|gguf|mtp|a\d+b)\b", " ", key)
+    return re.sub(r"[^a-z0-9]+", "", key)
+
+
+def _ollama_tag_exists(tag: str) -> bool:
+    """Return True when *tag* exists in the official Ollama registry."""
+    if not tag:
+        return False
+    model, _, version = tag.partition(":")
+    url = f"https://registry.ollama.ai/v2/library/{model}/manifests/{version or 'latest'}"
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "application/vnd.docker.distribution.manifest.v2+json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
 def _catalog_meta_path() -> str:
     return os.path.join(config.CURRENT_DIR, "data", "catalog_meta.json")
 
@@ -86,6 +124,7 @@ def update_models_catalog() -> dict:
     # Map existing entries by lowercase name or ollama_tag or id
     existing_ids = {m["id"] for m in existing_models}
     existing_tags = {m.get("ollama_tag") for m in existing_models if m.get("ollama_tag")}
+    existing_keys = {_dedupe_key(m.get("name", "")) for m in existing_models}
 
     added_count = 0
 
@@ -97,6 +136,11 @@ def update_models_catalog() -> dict:
         repo_parts = repo_id.split("/")
         author = repo_parts[0] if len(repo_parts) > 1 else "Hugging Face"
         name_raw = repo_parts[-1]
+
+        if repo_id.split("/")[0].lower() not in _TRUSTED_AUTHORS:
+            continue
+        if _JUNK_NAME.search(repo_id) or _JUNK_NAME.search(item.get("pipeline_tag") or ""):
+            continue
 
         cleaned_id = repo_id.replace("/", "_").replace("-", "_").lower()
 
@@ -124,7 +168,7 @@ def update_models_catalog() -> dict:
         # Guess Ollama tag
         ollama_tag = ""
         name_lower = name_clean.lower()
-        param_str = params_match.group(1).lower()
+        param_str = params_match.group(1).lower() + "b"
 
         if "llama" in name_lower:
             v_num = "4" if "4" in name_lower else "3.1" if "3.1" in name_lower else "3"
@@ -155,6 +199,14 @@ def update_models_catalog() -> dict:
                 ollama_tag = f"deepseek-r1:{param_str}"
             elif "coder" in name_lower:
                 ollama_tag = f"deepseek-coder-v2:{param_str}"
+
+        # Only keep tags that really exist in the Ollama registry
+        if ollama_tag and not _ollama_tag_exists(ollama_tag):
+            ollama_tag = ""
+
+        # Skip repackaged copies of models we already list
+        if _dedupe_key(name_clean) in existing_keys:
+            continue
 
         # Prevent duplicate entries by ID or Ollama tag
         if cleaned_id in existing_ids:
@@ -187,9 +239,11 @@ def update_models_catalog() -> dict:
             new_model["provider"] = f"{author} / Ollama"
         else:
             new_model["download_url"] = f"https://huggingface.co/{repo_id}"
+            new_model["provider"] = f"{author} / HuggingFace"
 
         existing_models.append(new_model)
         existing_ids.add(cleaned_id)
+        existing_keys.add(_dedupe_key(name_clean))
         if ollama_tag:
             existing_tags.add(ollama_tag)
         added_count += 1
